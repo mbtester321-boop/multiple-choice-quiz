@@ -2,16 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Multiple choice quiz</title>
 <meta name="claude:search" content="A practice exam tool styled as liquid glass: a clear, light-bending window over softly blurred blue, yellow, green and orange ribbons on slate. Import an .rtf or .txt file of questions separated by double semicolons and take it as a multiple choice quiz with shuffled answers. Click to choose, double-click to check, triple-click to show the answer, then retry the questions you missed. Also a flashcard quiz, test maker or study app.">
-<meta name="theme-color" content="#595c7a">
 <style>
 :root{color-scheme:light;--ink:#0b0e2b;--soft:#141836;--good:#022a1a;--bad:#4a0212;--r:38px;
 --font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI",sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-html{background:#595c7a}
+html,body{background:#595c7a}
 body{margin:0;overflow:hidden;color:var(--ink);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
 #photo{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 [hidden]{display:none!important}
@@ -53,7 +52,7 @@ button:disabled{color:#0b0e2b80;cursor:default}
 #term:focus{outline:0}
 
 /* the window */
-.stage{position:fixed;inset:0;display:grid;place-items:center;padding:clamp(10px,5.4vh,58px) clamp(10px,5vw,72px)}
+.stage{position:fixed;inset:0;display:grid;place-items:center;padding:clamp(10px,5.4vh,58px) max(clamp(10px,5vw,72px),env(safe-area-inset-right)) clamp(10px,5.4vh,58px) max(clamp(10px,5vw,72px),env(safe-area-inset-left))}
 .win{width:100%;max-width:1100px;height:100%;max-height:800px;display:flex;flex-direction:column;overflow:hidden}
 .over .win{outline:3px solid #0b0e2b;outline-offset:-3px}
 .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;scrollbar-width:none;padding:8px var(--pad)}
@@ -118,7 +117,21 @@ dialog[open] #box{animation:rise .3s ease-out}
   #answers{grid-template-columns:minmax(0,1fr);gap:10px}.opt{min-height:68px;padding:13px 16px 13px 14px;border-radius:24px}
   .tips{grid-template-columns:minmax(0,1fr);gap:10px}.deck{grid-template-columns:minmax(0,1fr)}
 }
-@media(max-width:480px){.foot button{padding-inline:17px}}
+@media(max-width:480px),(max-height:480px){
+  body{font-size:14px}h1{font-size:24px}#term{font-size:21px;line-height:1.18}h2{font-size:19px}h3{font-size:15px}
+  button,.file{font-size:14px;min-height:44px;padding:10px 17px}   /* the menu stays 16px: iPhones zoom in on smaller ones */
+  .tip p,.keys{font-size:13px}.tip{padding:14px 16px}
+  .opt{grid-template-columns:28px minmax(0,1fr);gap:12px;min-height:56px;padding:10px 14px 10px 12px;line-height:1.36;border-radius:22px}
+  .opt b{width:28px;height:28px;font-size:13px}.opt.bad b{font-size:17px}
+  dialog{width:min(460px,calc(100vw - 64px))}#box{padding:24px}#box .score{font-size:16px}#box .score strong{font-size:84px}
+}
+
+/* iPhone: Safari only shows the page itself behind its top and bottom bars, never anything pinned to the screen.
+   So the page is a little taller than the screen, and the script keeps it scrolled to the middle. */
+.bleed body{position:relative;overflow:visible;height:calc(100vh + 260px);height:calc(100dvh + 260px)}
+.bleed :is(#photo,#gl){position:absolute}
+.bleed .stage{position:absolute;inset:130px 0 auto;height:100vh;height:100dvh}
+.bleed dialog::backdrop{display:none}
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more){.win,dialog{--a:.9}}
 </style>
@@ -427,6 +440,19 @@ hot?.ready ? hot.ready(boot) : boot(hot?.data);
 }
 </script>
 <script>
+/* ---------- image behind Safari's bars on iPhone (see .bleed in the styles) ---------- */
+if (CSS.supports('-webkit-touch-callout', 'none') && Math.min(screen.width, screen.height) < 600 && self === top) {
+  const MIDDLE = 130, zoomed = () => (window.visualViewport?.scale || 1) > 1.01;
+  const settle = () => { if (!zoomed() && Math.abs(scrollY - MIDDLE) > .5) scrollTo(0, MIDDLE); };
+  document.documentElement.classList.add('bleed');
+  history.scrollRestoration = 'manual';
+  settle();
+  for (const n of ['load', 'pageshow', 'resize', 'orientationchange']) addEventListener(n, () => { settle(); setTimeout(settle, 300); });
+  let timer; addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(settle, 90); }, { passive: true });
+  // Only the question list scrolls under your finger; pinching to zoom still works.
+  addEventListener('touchmove', e => { if (e.cancelable && e.touches.length === 1 && !zoomed() && !e.target.closest?.('.flow')) e.preventDefault(); }, { passive: false });
+}
+
 /* ---------- liquid glass ----------
    Safari can't bend light with CSS, so one canvas behind the page draws the photo and every piece of glass over it.
    It draws only when something changes, so it costs nothing while you read. */
@@ -557,10 +583,11 @@ function piece(e, step) {
   else if (e.matches('.opt') && goal[0] + goal[1] !== now[0] + now[1]) { live.set(e, now = [...goal.slice(0, 4), 1.4]); moving = true; }   // answers change colour at once, with a small bounce
   else goal.forEach((g, i) => { if (Math.abs(g - now[i]) > .004) { now[i] += (g - now[i]) * step; moving = true; } else now[i] = g; });
   const win = e.matches('.win'), r = Math.min(parseFloat(cs.borderTopLeftRadius) || 0, h / 2, b.width / 2), pill = r > h / 2 - 1, grow = now[4] * 2.5;
-  return { q: [b.left + b.width / 2, b.top + h / 2, b.width / 2 + grow, h / 2 + grow],
+  return { q: [b.left - at.left + b.width / 2, b.top - at.top + h / 2, b.width / 2 + grow, h / 2 + grow],
     g: win ? [r, r, 150, .3] : pill ? [r + grow, r * .95, 46, .25] : [r + grow, Math.min(r, 26), pop ? 120 : 88 + 20 * now[4], .25], t: now.slice(0, 4) };
 }
 
+let at = { left: 0, top: 0 };   // where the canvas sits on screen
 let phase = 0, aim = 0, last = 0, queued = false, screen_ = '';
 function frame(t) {
   queued = false;
@@ -576,7 +603,8 @@ function frame(t) {
   if (id !== screen_) { if (screen_) aim += .85; screen_ = id; }
   if (calm.matches) phase = aim; else if (Math.abs(aim - phase) > .002) { phase += (aim - phase) * (1 - Math.exp(-dt / 260)); moving = true; } else phase = aim;
 
-  const w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  at = cv.getBoundingClientRect();
+  const w = at.width, h = at.height, dpr = Math.min(2, devicePixelRatio || 1);
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
   const step = 1 - Math.exp(-dt / 70), main = piece(win, step);
   const key = [w, h, dpr, phase].join();
@@ -608,7 +636,7 @@ photo.decode().then(begin, begin);
 const watch = new MutationObserver(wake), sized = new ResizeObserver(wake);
 watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'disabled', 'open'] });
 for (const e of document.querySelectorAll('.win,.page,.ask,dialog')) sized.observe(e);
-for (const n of ['resize', 'pointerover', 'pointerout', 'pointerdown', 'pointerup', 'pointercancel', 'pageshow', 'focus']) addEventListener(n, wake, { passive: true });
+for (const n of ['resize', 'pointerover', 'pointerout', 'pointerdown', 'pointerup', 'pointercancel', 'pageshow', 'focus', 'scroll']) addEventListener(n, wake, { passive: true });
 document.addEventListener('visibilitychange', wake);
 document.fonts?.ready.then(wake);
 }
